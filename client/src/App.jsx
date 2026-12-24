@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import "./App.css";
 
-const API = "http://localhost:5000/api/items";
+const API_URL = "https://findit-cczk.onrender.com/api/items";
 
 const readResponseBody = async (response) => {
   const text = await response.text();
