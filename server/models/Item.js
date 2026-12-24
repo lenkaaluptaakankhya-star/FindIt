@@ -11,7 +11,8 @@ const itemSchema = new mongoose.Schema(
 
     description: {
       type: String,
-      required: true
+      required: true,
+      trim: true
     },
 
     type: {
@@ -22,12 +23,14 @@ const itemSchema = new mongoose.Schema(
 
     category: {
       type: String,
-      required: true
+      required: true,
+      trim: true
     },
 
     location: {
       type: String,
-      required: true
+      required: true,
+      trim: true
     },
 
     date: {
