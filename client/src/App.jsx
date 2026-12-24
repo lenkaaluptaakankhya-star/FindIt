@@ -5,6 +5,20 @@ import "./App.css";
 
 const API = "http://localhost:5000/api/items";
 
+const readResponseBody = async (response) => {
+  const text = await response.text();
+
+  if (!text) {
+    return {};
+  }
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    return {};
+  }
+};
+
 function App() {
   const [items, setItems] = useState([]);
   const [page, setPage] = useState("home");
@@ -13,8 +27,10 @@ function App() {
   const [type, setType] = useState("all");
   const [status, setStatus] = useState("all");
 
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [feedback, setFeedback] = useState(null);
 
   const [form, setForm] = useState({
     title: "",
@@ -27,18 +43,27 @@ function App() {
 
   // 1. Load all items from MongoDB through the backend
   const loadItems = async () => {
+    setLoading(true);
+    setLoadError("");
+
     try {
       const response = await fetch(API);
+      const data = await readResponseBody(response);
 
       if (!response.ok) {
-        throw new Error("Could not load items");
+        throw new Error(data.message || "Could not load items.");
       }
 
-      const data = await response.json();
+      if (!Array.isArray(data)) {
+        throw new Error("The server returned an unexpected items response.");
+      }
+
       setItems(data);
     } catch (error) {
       console.error("Could not load items:", error);
-      alert("Unable to load items. Please check the server.");
+      setLoadError(error.message || "Unable to load items. Please check the server.");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -50,6 +75,7 @@ function App() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitting(true);
+    setFeedback(null);
 
     try {
       const response = await fetch(API, {
@@ -60,14 +86,17 @@ function App() {
         body: JSON.stringify(form)
       });
 
-      const data = await response.json();
+      const data = await readResponseBody(response);
 
       if (!response.ok) {
-        alert(data.message || "Could not report item.");
+        setFeedback({
+          type: "error",
+          message: data.message || "Could not report item."
+        });
         return;
       }
 
-      alert("Item reported successfully!");
+      setFeedback({ type: "success", message: "Item reported successfully!" });
 
       setForm({
         title: "",
@@ -82,7 +111,10 @@ function App() {
       setPage("browse");
     } catch (error) {
       console.error("Report error:", error);
-      alert("Server connection failed. Please try again.");
+      setFeedback({
+        type: "error",
+        message: "Unable to submit the report. Please check the server and try again."
+      });
     } finally {
       setSubmitting(false);
     }
@@ -99,18 +131,24 @@ function App() {
         body: JSON.stringify({ status: newStatus })
       });
 
-      const data = await response.json();
+      const data = await readResponseBody(response);
 
       if (!response.ok) {
-        alert(data.message || "Could not update item.");
+        setFeedback({
+          type: "error",
+          message: data.message || "Could not update item."
+        });
         return;
       }
 
-      alert("Item status updated successfully!");
+      setFeedback({ type: "success", message: "Item status updated successfully!" });
       await loadItems();
     } catch (error) {
       console.error("Status update error:", error);
-      alert("Server connection failed.");
+      setFeedback({
+        type: "error",
+        message: "Unable to update the item. Please check the server and try again."
+      });
     }
   };
 
@@ -124,33 +162,42 @@ function App() {
       return;
     }
 
+    setFeedback(null);
+
     try {
       const response = await fetch(`${API}/${id}`, {
         method: "DELETE"
       });
 
-      const data = await response.json();
+      const data = await readResponseBody(response);
 
       if (!response.ok) {
-        alert(data.message || "Could not delete item.");
+        setFeedback({
+          type: "error",
+          message: data.message || "Could not delete item."
+        });
         return;
       }
 
-      alert("Item deleted successfully!");
+      setFeedback({ type: "success", message: "Item deleted successfully!" });
       await loadItems();
     } catch (error) {
       console.error("Delete error:", error);
-      alert("Server connection failed.");
+      setFeedback({
+        type: "error",
+        message: "Unable to delete the item. Please check the server and try again."
+      });
     }
   };
 
   // 5. Search and filter items
   const filteredItems = items.filter((item) => {
-    const searchText = search.toLowerCase();
+    const searchText = search.trim().toLowerCase();
 
     const matchesSearch =
-      item.title.toLowerCase().includes(searchText) ||
-      item.location.toLowerCase().includes(searchText);
+      [item.title, item.description, item.location].some((value) =>
+        String(value || "").toLowerCase().includes(searchText)
+      );
 
     const matchesType =
       type === "all" || item.type === type;
@@ -191,6 +238,12 @@ function App() {
           </button>
         </div>
       </nav>
+
+      {feedback && (
+        <p className={`feedback ${feedback.type}`} role={feedback.type === "error" ? "alert" : "status"}>
+          {feedback.message}
+        </p>
+      )}
 
       {/* Home Page */}
       {page === "home" && (
@@ -256,7 +309,8 @@ function App() {
 
             <input
               type="text"
-              placeholder="Search by item or location..."
+              aria-label="Search by item title, description, or location"
+              placeholder="Search by title, description, or location..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -283,68 +337,79 @@ function App() {
           </div>
 
           {/* Item Cards */}
-          <div className="item-grid">
+          {loading ? (
+            <p className="loading" role="status">Loading items...</p>
+          ) : loadError ? (
+            <div className="error-state" role="alert">
+              <p>{loadError}</p>
+              <button onClick={loadItems}>Try again</button>
+            </div>
+          ) : (
+            <>
+              <div className="item-grid">
 
-            {filteredItems.map((item) => (
-              <div className="item-card" key={item._id}>
+                {filteredItems.map((item) => (
+                  <div className="item-card" key={item._id}>
 
-                <span className={`item-type ${item.type}`}>
-                  {item.type}
-                </span>
+                    <span className={`item-type ${item.type}`}>
+                      {item.type}
+                    </span>
 
-                <h3>{item.title}</h3>
+                    <h3>{item.title}</h3>
 
-                <p>{item.description}</p>
+                    <p>{item.description}</p>
 
-                <p>📍 {item.location}</p>
+                    <p>📍 {item.location}</p>
 
-                <p>Category: {item.category}</p>
+                    <p>Category: {item.category}</p>
 
-                <p>
-                  Date:{" "}
-                  {new Date(item.date).toLocaleDateString()}
-                </p>
+                    <p>
+                      Date:{" "}
+                      {new Date(item.date).toLocaleDateString()}
+                    </p>
 
-                <p>
-                  Status: <strong>{item.status}</strong>
-                </p>
+                    <p>
+                      Status: <strong>{item.status}</strong>
+                    </p>
 
-                {/* Update Status Button */}
-                {item.status === "open" && (
-                  <button
-                    onClick={() =>
-                      updateStatus(
-                        item._id,
-                        item.type === "lost"
-                          ? "recovered"
-                          : "claimed"
-                      )
-                    }
-                  >
-                    {item.type === "lost"
-                      ? "Mark Recovered"
-                      : "Mark Claimed"}
-                  </button>
-                )}
+                    {/* Update Status Button */}
+                    {item.status === "open" && (
+                      <button
+                        onClick={() =>
+                          updateStatus(
+                            item._id,
+                            item.type === "lost"
+                              ? "recovered"
+                              : "claimed"
+                          )
+                        }
+                      >
+                        {item.type === "lost"
+                          ? "Mark Recovered"
+                          : "Mark Claimed"}
+                      </button>
+                    )}
 
-                {/* Delete Button */}
-                <button
-                  className="delete-btn"
-                  onClick={() => deleteItem(item._id)}
-                >
-                  Delete Item
-                </button>
+                    {/* Delete Button */}
+                    <button
+                      className="delete-btn"
+                      onClick={() => deleteItem(item._id)}
+                    >
+                      Delete Item
+                    </button>
+
+                  </div>
+                ))}
 
               </div>
-            ))}
 
-          </div>
-
-          {/* Empty State */}
-          {filteredItems.length === 0 && (
-            <p className="empty">
-              No matching items found.
-            </p>
+              {/* Empty State */}
+              {filteredItems.length === 0 && (
+                <p className="empty">
+                  No matching items found.
+                </p>
+              )}
+            </>
           )}
 
         </main>
@@ -365,9 +430,10 @@ function App() {
             onSubmit={handleSubmit}
           >
 
-            <label>Item Title</label>
+            <label htmlFor="item-title">Item Title</label>
 
             <input
+              id="item-title"
               required
               placeholder="Example: Black Wallet"
               value={form.title}
@@ -379,9 +445,10 @@ function App() {
               }
             />
 
-            <label>Description</label>
+            <label htmlFor="item-description">Description</label>
 
             <textarea
+              id="item-description"
               required
               placeholder="Describe the item..."
               value={form.description}
@@ -393,9 +460,10 @@ function App() {
               }
             />
 
-            <label>Item Type</label>
+            <label htmlFor="item-type">Item Type</label>
 
             <select
+              id="item-type"
               value={form.type}
               onChange={(e) =>
                 setForm({
@@ -408,9 +476,10 @@ function App() {
               <option value="found">Found</option>
             </select>
 
-            <label>Category</label>
+            <label htmlFor="item-category">Category</label>
 
             <select
+              id="item-category"
               value={form.category}
               onChange={(e) =>
                 setForm({
@@ -427,9 +496,10 @@ function App() {
               <option>Other</option>
             </select>
 
-            <label>Location</label>
+            <label htmlFor="item-location">Location</label>
 
             <input
+              id="item-location"
               required
               placeholder="Where was it lost or found?"
               value={form.location}
@@ -441,9 +511,10 @@ function App() {
               }
             />
 
-            <label>Date</label>
+            <label htmlFor="item-date">Date</label>
 
             <input
+              id="item-date"
               type="date"
               required
               value={form.date}
