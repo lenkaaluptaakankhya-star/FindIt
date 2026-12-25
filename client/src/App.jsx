@@ -47,7 +47,7 @@ function App() {
     setLoadError("");
 
     try {
-      const response = await fetch(API);
+      const response = await fetch(API_URL);
       const data = await readResponseBody(response);
 
       if (!response.ok) {
@@ -78,7 +78,7 @@ function App() {
     setFeedback(null);
 
     try {
-      const response = await fetch(API, {
+      const response = await fetch(API_URL, {
         method: "POST",
         headers: {
           "Content-Type": "application/json"
@@ -123,7 +123,7 @@ function App() {
   // 3. Update item status
   const updateStatus = async (id, newStatus) => {
     try {
-      const response = await fetch(`${API}/${id}`, {
+      const response = await fetch(`${API_URL}/${id}`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json"
@@ -165,7 +165,7 @@ function App() {
     setFeedback(null);
 
     try {
-      const response = await fetch(`${API}/${id}`, {
+      const response = await fetch(`${API_URL}/${id}`, {
         method: "DELETE"
       });
 
