@@ -9,7 +9,12 @@ const itemRoutes = require("./routes/itemRoutes");
 const app = express();
 
 // Middleware
-app.use(cors({ origin: "http://localhost:5173" }));
+app.use(cors({
+  origin: [
+    "http://localhost:5173",
+    "https://find-it-gamma-ten.vercel.app"
+  ]
+}));
 app.use(express.json());
 app.use("/api/items", itemRoutes);
 // Test route
